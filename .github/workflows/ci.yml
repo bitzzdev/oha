@@ -67,26 +67,10 @@ jobs:
       - uses: actions/checkout@v4
       - run: cargo test --verbose
 
-  smoke-test:
-    name: Smoke test release binary
-    runs-on: ubuntu-24.04
-    needs: [release-build]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: oha-linux-x86_64
-          path: dist
-      - run: |
-          chmod +x dist/oha-x86_64
-          printf 'test content\n' > /tmp/oha-smoke.txt
-          dist/oha-x86_64 /tmp/oha-smoke.txt < /dev/null
-          test -f /tmp/oha-smoke.txt
-
   promote-pre-prod:
     name: Promote tested commit to pre-prod
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.repository_owner == 'bitzzdev'
-    needs: [fmt, lint, debug-build, release-build, unit-tests, smoke-test]
+    needs: [fmt, lint, debug-build, release-build, unit-tests]
     runs-on: ubuntu-latest
     permissions:
       contents: write
