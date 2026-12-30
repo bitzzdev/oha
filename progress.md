@@ -6,11 +6,12 @@ with configurable keybinds, custom functions callable via keybind, mouse support
 CI/CD for building/releasing, and an installer script.
 
 ## Status
-- All compilation errors fixed and CI green on dev at ecf9515.
+- All compilation errors fixed and CI green on dev at 5184c60.
 - CI/CD workflows added (.github/workflows/ci.yml, .github/workflows/release.yml).
 - Installer script added (install.sh).
 - Documentation updated (README.md, CHANGELOG.md, docs/config.md).
-- Pre-prod promoted to ecf9515 on both GitHub and GitLab.
+- README.md markdown syntax fixed (inline code spans no longer backslash-escaped).
+- Pre-prod promoted to 5184c60 on both GitHub and GitLab.
 - GITLAB_TOKEN missing - recorded in issues.md.
 
 ## Milestones
@@ -26,6 +27,6 @@ CI/CD for building/releasing, and an installer script.
 - [x] `cargo build --release`, `cargo test` pass; binary runs (CI verified)
 
 ## Verification
-- CI green on dev at ecf9515 (fmt, lint, debug-build, release-build, unit-tests all success)
-- Pre-prod synced to ecf9515 on GitHub and GitLab
+- CI green on dev at 5184c60 (fmt, lint, debug-build, release-build, unit-tests all success)
+- Pre-prod synced to 5184c60 on GitHub and GitLab
 - `./oha test.txt` opens and saves (pending smoke test - TUI requires terminal)

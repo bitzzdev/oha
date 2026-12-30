@@ -19,4 +19,6 @@
 - CI/CD deadlock: promotion job was watching its own run ID via gh run watch.
   Fixed by removing self-watch; promotion now fast-forwards pre-prod directly
   after CI passes.
-- Pre-prod promoted to ecf9515 on both GitHub and GitLab. CI green for exact SHA.
+- README.md broken markdown syntax: all inline code spans were backslash-escaped
+  (\` instead of `). Removed backslash escapes so code spans render correctly.
+- Pre-prod promoted to 5184c60 on both GitHub and GitLab. CI green for exact SHA.
