@@ -179,7 +179,6 @@ impl EditorModel {
             }
         }
         if let Some(s) = self.search.as_mut() {
-            let empty = matches.is_empty();
             s.matches = matches;
             s.current = 0;
         }

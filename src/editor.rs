@@ -381,7 +381,7 @@ impl Editor {
         let end = (start + visible).min(items.len());
         let selected = self.model.browser_selected.min(items.len().saturating_sub(1));
         let mut lines = Vec::new();
-        for entry in &items[start..end] {
+        for (r, entry) in (&items[start..end]).iter().enumerate() {
             let style = if r == selected {
                 Style::default()
                     .bg(Color::Rgb(35, 134, 54))
