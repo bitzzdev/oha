@@ -109,7 +109,7 @@ pub fn parse_key(s: &str) -> Option<KeyEventCode> {
     if s.is_empty() {
         return None;
     }
-    let key = s.split('-').rev().next().unwrap_or("");
+    let key = s.split('-').next_back().unwrap_or("");
     parse_code(key)
 }
 fn modifiers_from_string(s: &str) -> KeyModifiers {

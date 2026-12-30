@@ -286,7 +286,7 @@ impl Editor {
             } else {
                 0
             });
-        let visible = self.model.screen_rows.saturating_sub(STATUS_HEIGHT as usize) as usize;
+        let visible = self.model.screen_rows.saturating_sub(STATUS_HEIGHT as usize);
 
         let mut new_scroll_col = buffer.scroll_col;
         if buffer.cursor_col >= new_scroll_col + text_width {
@@ -381,7 +381,7 @@ impl Editor {
         let end = (start + visible).min(items.len());
         let selected = self.model.browser_selected.min(items.len().saturating_sub(1));
         let mut lines = Vec::new();
-        for (r, entry) in (&items[start..end]).iter().enumerate() {
+        for (r, entry) in items[start..end].iter().enumerate() {
             let style = if r == selected {
                 Style::default()
                     .bg(Color::Rgb(35, 134, 54))

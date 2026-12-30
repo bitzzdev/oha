@@ -244,7 +244,7 @@ impl Buffer {
         } else {
             // Preserve a trailing empty row if the file ends with '\n'.
             let ends_nl = content.ends_with('\n');
-            let mut lines: Vec<Row> = content.lines().map(|l| Row::new(l)).collect();
+            let mut lines: Vec<Row> = content.lines().map(Row::new).collect();
             if ends_nl {
                 lines.push(Row::new(""));
             }
