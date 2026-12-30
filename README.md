@@ -55,19 +55,19 @@ path), `%d` (directory), and `%n` (file name) substitution.
 ## Build
 
 ```sh
-make
+cargo build --release
 ```
 
 Run:
 
 ```sh
-./oha [optional-file]
+./target/release/oha [optional-file]
 ```
 
 ## Install on Linux
 
 ```sh
-sudo make install
+cargo install --path .
 ```
 
 Or use the installer script, which fetches the binary from GitHub releases:
@@ -79,7 +79,7 @@ curl -fsSL https://raw.githubusercontent.com/bitzzdev/oha/dev/install.sh | bash
 ## Uninstall
 
 ```sh
-sudo make uninstall
+cargo uninstall oha
 ```
 
 ## CI/CD
