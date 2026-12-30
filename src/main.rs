@@ -1,5 +1,5 @@
 use oha_lib::Editor;
-use quickshelf::{App, AppConfig};
+use quickshelf::App;
 
 fn main() -> std::io::Result<()> {
     let mut app = App::new()?;
