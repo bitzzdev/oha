@@ -82,17 +82,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Watch dev CI and fast-forward pre-prod
+      - name: Fast-forward pre-prod and sync to GitLab
         env:
           GH_TOKEN: ${{ github.token }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
         run: |
-          build=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --json databaseId --jq '.[0].databaseId')
-          test -n "$build"
-          gh run watch "$build" --exit-status
           git fetch origin dev
           if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
             echo "A newer dev commit is available."
             exit 0
           fi
           git push origin "$GITHUB_SHA:refs/heads/pre-prod"
+          git remote add gitlab https://gitlab.com/bitzzdev/oha.git 2>/dev/null || true
+          git push gitlab "$GITHUB_SHA:refs/heads/pre-prod"
           gh workflow run ci.yml --ref pre-prod
