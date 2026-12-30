@@ -426,8 +426,8 @@ impl Buffer {
             let mut deleted = String::new();
             deleted.push_str(&first_row.chars[start_byte..]);
             deleted.push('\n');
-            for r in (start_row + 1)..end_row {
-                deleted.push_str(&self.rows[r].chars);
+            for row in self.rows.iter().take(end_row).skip(start_row + 1) {
+                deleted.push_str(&row.chars);
                 deleted.push('\n');
             }
             deleted.push_str(&last_row.chars[..end_byte]);
@@ -464,8 +464,8 @@ impl Buffer {
         let start_byte = first_row.byte_offset(start_col);
         result.push_str(&first_row.chars[start_byte..]);
         result.push('\n');
-        for r in (start_row + 1)..end_row {
-            result.push_str(&self.rows[r].chars);
+        for row in self.rows.iter().take(end_row).skip(start_row + 1) {
+            result.push_str(&row.chars);
             result.push('\n');
         }
         let last_row = self.rows.get(end_row).unwrap();
