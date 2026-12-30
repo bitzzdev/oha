@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(hl.len(), "int x = 5; /* c */".chars().count());
         assert_eq!(hl[0], Highlight::Keyword); // int
         assert_eq!(hl[4], Highlight::Normal); // x
-        assert_eq!(hl[7], Highlight::Number); // 5
+        assert_eq!(hl[8], Highlight::Number); // 5
     }
 
     #[test]
