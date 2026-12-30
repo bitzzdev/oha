@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, pre-prod, prod]
+  pull_request:
+    branches: [dev, pre-prod]
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  fmt:
+    name: Format check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add rustfmt 2>/dev/null || true
+      - run: cargo fmt --all -- --check
+
+  lint:
+    name: Lint (clippy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup component add clippy 2>/dev/null || true
+      - run: cargo clippy --all-targets -- -D warnings
+
+  debug-build:
+    name: Debug build
+    runs-on: ubuntu-latest
+    needs: [fmt, lint]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --verbose
+
+  release-build:
+    name: Release build
+    runs-on: ubuntu-24.04
+    needs: [fmt, lint]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --verbose
+      - run: |
+          mkdir -p dist
+          cp target/release/oha dist/oha-x86_64
+          chmod +x dist/oha-x86_64
+          tar -czf dist/oha-x86_64-unknown-linux-gnu.tar.gz -C target/release oha
+          cd dist
+          sha256sum oha-x86_64 > oha-x86_64.sha256
+          sha256sum oha-x86_64-unknown-linux-gnu.tar.gz > oha-x86_64-unknown-linux-gnu.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oha-linux-x86_64
+          path: dist/*
+          retention-days: 30
+
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    needs: [fmt, lint]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo test --verbose
+
+  smoke-test:
+    name: Smoke test release binary
+    runs-on: ubuntu-24.04
+    needs: [release-build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: oha-linux-x86_64
+          path: dist
+      - run: |
+          chmod +x dist/oha-x86_64
+          printf 'test content\n' > /tmp/oha-smoke.txt
+          dist/oha-x86_64 /tmp/oha-smoke.txt < /dev/null
+          test -f /tmp/oha-smoke.txt
+
+  promote-pre-prod:
+    name: Promote tested commit to pre-prod
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.repository_owner == 'bitzzdev'
+    needs: [fmt, lint, debug-build, release-build, unit-tests, smoke-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: promote-pre-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Watch dev CI and fast-forward pre-prod
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --json databaseId --jq '.[0].databaseId')
+          test -n "$build"
+          gh run watch "$build" --exit-status
+          git fetch origin dev
+          if [ "$(git rev-parse FETCH_HEAD)" != "$GITHUB_SHA" ]; then
+            echo "A newer dev commit is available."
+            exit 0
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/pre-prod"
+          gh workflow run ci.yml --ref pre-prod

@@ -1,0 +1,90 @@
+name: Build and Release oha
+
+on:
+  push:
+    branches:
+      - dev
+      - pre-prod
+      - prod
+    paths:
+      - 'src/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/**'
+  pull_request:
+    branches:
+      - dev
+      - pre-prod
+  release:
+    types:
+      - created
+      - published
+  workflow_dispatch:
+
+concurrency:
+  group: oha-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build x86_64 Linux Binary
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check code
+        run: cargo check --verbose
+
+      - name: Run tests
+        run: cargo test --verbose
+
+      - name: Build release binary
+        run: cargo build --release --verbose
+
+      - name: Package artifacts
+        run: |
+          mkdir -p dist
+          cp target/release/oha dist/oha-x86_64
+          chmod +x dist/oha-x86_64
+          tar -czf dist/oha-x86_64-unknown-linux-gnu.tar.gz -C target/release oha
+          cd dist
+          sha256sum oha-x86_64 > oha-x86_64.sha256
+          sha256sum oha-x86_64-unknown-linux-gnu.tar.gz > oha-x86_64-unknown-linux-gnu.tar.gz.sha256
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: oha-linux-x86_64
+          retention-days: 14
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish rolling release
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: oha-latest
+          name: "oha Latest Release"
+          body: |
+            Automated release build of oha for x86_64 Linux.
+            Built from commit ${{ github.sha }} on branch ${{ github.ref_name }}.
+          draft: false
+          prerelease: false
+          files: |
+            dist/oha-x86_64
+            dist/oha-x86_64.sha256
+            dist/oha-x86_64-unknown-linux-gnu.tar.gz
+            dist/oha-x86_64-unknown-linux-gnu.tar.gz.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
