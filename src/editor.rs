@@ -3,7 +3,7 @@
 
 use quickshelf::component::{Component, ComponentId, EventOutcome};
 use quickshelf::event::{
-    Event, KeyEventCode, KeyModifiers, MouseButton, MouseCodeEvent,
+    Event, KeyEventCode, MouseButton, MouseCodeEvent,
 };
 use quickshelf::state::AppState;
 use quickshelf::layout::{Alignment, Rect};
@@ -13,7 +13,6 @@ use ratatui::widgets::{Block, Borders, Paragraph};
 use ratatui::Frame;
 
 use crate::actions::Actions;
-use crate::buffer::Buffer;
 use crate::buffer::Highlight;
 use crate::keymap::Keymap;
 use crate::model::{ActionOutcome, EditorModel, PromptKind};
@@ -126,12 +125,10 @@ impl Editor {
         items.push("[d] ..".to_string());
         if let Ok(entries) = std::fs::read_dir(&dir) {
             let mut list: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-            list.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
-            list.sort_by(|a, b| {
-                let aa = a.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
-                let bb = b.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
-                bb.cmp(&aa)
-            });
+            list.sort_by_key(|e| (
+                !e.file_type().map(|ft| ft.is_dir()).unwrap_or(false),
+                e.file_name().clone(),
+            ));
             for e in list {
                 let name = e.file_name().to_string_lossy().to_string();
                 let is_dir = e.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
@@ -326,8 +323,8 @@ impl Editor {
 
         let cursor_row = self.model.buffer.cursor_row;
         let mut lines = Vec::with_capacity(visible_height);
-        for r in start_row..end_row {
-            let row = &self.model.buffer.rows[r];
+        for (r, row) in self.model.buffer.rows[start_row..end_row].iter().enumerate() {
+            let actual_r = start_row + r;
             let hl = highlight_line(&row.chars, kind);
             let chars: Vec<char> = row.chars.chars().collect();
             let mut spans: Vec<Span> = Vec::new();
@@ -356,8 +353,8 @@ impl Editor {
             }
             let mut line_spans: Vec<Span> = Vec::new();
             if show_ln {
-                let num = format!("{:>6} ", r + 1);
-                let style = if r == cursor_row {
+                let num = format!("{:>6} ", actual_r + 1);
+                let style = if actual_r == cursor_row {
                     Style::default().fg(Color::Rgb(111, 166, 225)).add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(Color::Rgb(90, 100, 110))
@@ -384,8 +381,7 @@ impl Editor {
         let end = (start + visible).min(items.len());
         let selected = self.model.browser_selected.min(items.len().saturating_sub(1));
         let mut lines = Vec::new();
-        for r in start..end {
-            let entry = &items[r];
+        for entry in &items[start..end] {
             let style = if r == selected {
                 Style::default()
                     .bg(Color::Rgb(35, 134, 54))

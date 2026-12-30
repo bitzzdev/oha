@@ -49,15 +49,15 @@ pub fn highlight_line(line: &str, kind: SyntaxKind) -> Vec<Highlight> {
     while i < chars.len() {
         // Shell line comment.
         if kind == SyntaxKind::Shell && chars[i] == '#' && (i == 0 || chars[i - 1].is_whitespace()) {
-            for j in i..chars.len() {
-                hl[j] = Highlight::Comment;
+            for cell in &mut hl[i..] {
+                *cell = Highlight::Comment;
             }
             break;
         }
         // C line comment.
         if chars[i] == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
-            for j in i..chars.len() {
-                hl[j] = Highlight::Comment;
+            for cell in &mut hl[i..] {
+                *cell = Highlight::Comment;
             }
             break;
         }
@@ -104,8 +104,8 @@ pub fn highlight_line(line: &str, kind: SyntaxKind) -> Vec<Highlight> {
             while j < chars.len() && (chars[j].is_ascii_digit() || chars[j] == '.') {
                 j += 1;
             }
-            for k in i..j {
-                hl[k] = Highlight::Number;
+            for cell in &mut hl[i..j] {
+                *cell = Highlight::Number;
             }
             i = j;
             continue;
@@ -123,8 +123,8 @@ pub fn highlight_line(line: &str, kind: SyntaxKind) -> Vec<Highlight> {
                 SyntaxKind::Plain => false,
             };
             if kw {
-                for k in i..j {
-                    hl[k] = Highlight::Keyword;
+                for cell in &mut hl[i..j] {
+                    *cell = Highlight::Keyword;
                 }
             }
             i = j;

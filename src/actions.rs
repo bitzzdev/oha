@@ -1,6 +1,4 @@
 //! Action registry: built-in editor commands plus user-configurable external commands ("custom functions") that can be bound to a key.
-use crate::buffer::Buffer;
-
 use crate::model::{ActionOutcome, EditorModel, PromptKind};
 use std::collections::HashMap;
 use std::process::{Command, Stdio};
@@ -48,7 +46,7 @@ impl Actions {
                 Err(e) => ActionOutcome::SetStatus(format!("save failed: {e}")),
             }
         });
-        reg!("save_as", |model, _| {
+        reg!("save_as", |_model, _| {
             ActionOutcome::OpenPrompt(PromptKind::SaveAs)
         });
         reg!("new_file", |model, _| {
@@ -61,7 +59,7 @@ impl Actions {
             model.clear_buffer();
             ActionOutcome::None
         });
-        reg!("open", |model, _| {
+        reg!("open", |_model, _| {
             ActionOutcome::OpenPrompt(PromptKind::OpenFile)
         });
         reg!("quit", |model, _| {
@@ -95,7 +93,7 @@ impl Actions {
         });
 
         // Search / navigation.
-        reg!("find", |model, _| {
+        reg!("find", |_model, _| {
             ActionOutcome::OpenPrompt(PromptKind::Find)
         });
         reg!("find_next", |model, _| {
@@ -128,7 +126,7 @@ impl Actions {
             model.set_status(format!("match {} of {}", idx + 1, total));
             ActionOutcome::None
         });
-        reg!("goto_line", |model, _| {
+        reg!("goto_line", |_model, _| {
             ActionOutcome::OpenPrompt(PromptKind::GotoLine)
         });
 
@@ -231,15 +229,15 @@ fn run_exec(model: &mut EditorModel, cmd: &ExecCommand) -> ActionOutcome {
             .replace("%d", &dir)
             .replace("%n", &name)
     };
-    let mut command = Command::new(&substitute(&cmd.command));
+    let mut command = Command::new(substitute(&cmd.command));
     for arg in &cmd.args {
-        command.arg(&substitute(arg));
+        command.arg(substitute(arg));
     }
     command.stdin(Stdio::null());
     command.stdout(Stdio::null());
     command.stderr(Stdio::null());
     match command.spawn() {
-        Ok(_child) => ActionOutcome::SetStatus(format!("executed {}", &cmd.command)),
+        Ok(_child) => ActionOutcome::SetStatus(format!("executed {}", cmd.command)),
         Err(e) => ActionOutcome::SetStatus(format!("exec failed: {e}")),
     }
 }
