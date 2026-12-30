@@ -20,10 +20,28 @@ const BROWSER_WIDTH: u16 = 30;
 const LINE_NUMBER_WIDTH: u16 = 6;
 const STATUS_HEIGHT: u16 = 1;
 
+/// Pending operator waiting for a motion or repeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PendingOp {
+    Delete,
+    Yank,
+    Change,
+}
+
+/// Visual selection mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VisualMode {
+    Char,
+}
+
 pub struct Editor {
     model: EditorModel,
     keymap: Keymap,
     actions: Actions,
+    pending_op: Option<PendingOp>,
+    visual_start: Option<(usize, usize)>,
+    visual_mode: VisualMode,
+    register: String,
 }
 
 impl Editor {
@@ -32,6 +50,10 @@ impl Editor {
             model: EditorModel::new(),
             keymap: Keymap::load(&EditorModel::default().config.config_path),
             actions: Actions::new(),
+            pending_op: None,
+            visual_start: None,
+            visual_mode: VisualMode::Char,
+            register: String::new(),
         }
     }
 
@@ -460,10 +482,10 @@ impl Editor {
         } else {
             " "
         };
-        let mode = if self.model.input_mode {
-            " INPUT"
-        } else {
-            " NORMAL"
+        let mode = match self.model.mode {
+            crate::model::Mode::Normal => " NORMAL",
+            crate::model::Mode::Insert => " INSERT",
+            crate::model::Mode::Visual => " VISUAL",
         };
         let r = self.model.buffer.cursor_row + 1;
         let c = self.model.buffer.cursor_col + 1;
@@ -522,6 +544,413 @@ impl Editor {
             cx.min(area.width.saturating_sub(1)),
             cy.min(area.height.saturating_sub(1)),
         );
+    }
+    // ----- Modal editing -----
+
+    #[allow(unused_variables)]
+    fn handle_normal_key(
+        &mut self,
+        code: &KeyEventCode,
+        modifiers: &quickshelf::event::KeyModifiers,
+        state: &mut AppState,
+    ) -> EventOutcome {
+        // If we have a pending operator, this key is the motion (or operator repeat).
+        if let Some(op) = self.pending_op.take() {
+            return self.execute_operator_motion(op, code, modifiers, state);
+        }
+
+        let action_name = self.keymap.resolve(code.clone(), modifiers.clone());
+
+        match action_name.map(|s| s.to_string()).as_deref() {
+            Some("enter_insert") | Some("insert") => {
+                self.model.enter_insert();
+                EventOutcome::Consumed
+            }
+            Some("enter_visual") | Some("visual") => {
+                self.start_visual(VisualMode::Char);
+                EventOutcome::Consumed
+            }
+            Some("delete_op") => {
+                self.pending_op = Some(PendingOp::Delete);
+                self.model.set_status("-- DELETE OPERATOR --");
+                EventOutcome::Consumed
+            }
+            Some("yank_op") => {
+                self.pending_op = Some(PendingOp::Yank);
+                self.model.set_status("-- YANK OPERATOR --");
+                EventOutcome::Consumed
+            }
+            Some("change_op") => {
+                self.pending_op = Some(PendingOp::Change);
+                self.model.set_status("-- CHANGE OPERATOR --");
+                EventOutcome::Consumed
+            }
+            Some("delete_char") => {
+                self.model.push_undo();
+                let row = self.model.buffer.cursor_row;
+                let col = self.model.buffer.cursor_col;
+                if col < self.model.buffer.rows[row].char_count() {
+                    let deleted = self.model.buffer.delete_range((row, col), (row, col + 1));
+                    if !deleted.is_empty() {
+                        self.register = deleted;
+                    }
+                }
+                self.model.set_status("deleted");
+                EventOutcome::Consumed
+            }
+            Some("put_after") | Some("put") => {
+                if !self.register.is_empty() {
+                    self.model.push_undo();
+                    self.model.buffer.put(&self.register, true);
+                    self.model.set_status("put after");
+                }
+                EventOutcome::Consumed
+            }
+            Some("put_before") => {
+                if !self.register.is_empty() {
+                    self.model.push_undo();
+                    self.model.buffer.put(&self.register, false);
+                    self.model.set_status("put before");
+                }
+                EventOutcome::Consumed
+            }
+            Some("undo") => {
+                if self.model.undo() {
+                    self.model.enter_normal();
+                }
+                EventOutcome::Consumed
+            }
+            Some("redo") => {
+                if self.model.redo() {
+                    self.model.enter_normal();
+                }
+                EventOutcome::Consumed
+            }
+            Some(name) => {
+                let result = self.actions.dispatch(&mut self.model, name, None);
+                self.apply_outcome(result, state);
+                EventOutcome::Consumed
+            }
+            None => match code {
+                KeyEventCode::Char('h') => {
+                    self.model.buffer.move_left();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('j') => {
+                    self.model.buffer.move_down();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('k') => {
+                    self.model.buffer.move_up();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('l') => {
+                    self.model.buffer.move_right();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('w') => {
+                    self.model.buffer.move_word_next();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('b') => {
+                    self.model.buffer.move_word_prev();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('e') => {
+                    self.model.buffer.move_word_end();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('0') => {
+                    self.model.buffer.move_home();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('$') => {
+                    self.model.buffer.move_end();
+                    EventOutcome::Consumed
+                }
+                KeyEventCode::Char('g') => EventOutcome::Consumed,
+                KeyEventCode::Char('G') => {
+                    self.model.buffer.move_doc_end();
+                    EventOutcome::Consumed
+                }
+                _ => EventOutcome::Ignored,
+            },
+        }
+    }
+
+    #[allow(unused_variables)]
+    fn handle_insert_key(
+        &mut self,
+        code: &KeyEventCode,
+        modifiers: &quickshelf::event::KeyModifiers,
+        state: &mut AppState,
+    ) -> EventOutcome {
+        match code {
+            KeyEventCode::Esc => {
+                self.model.enter_normal();
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Char(c) if !modifiers.ctrl && !modifiers.alt && !modifiers.super_key => {
+                self.model.buffer.insert_char(*c);
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Backspace => {
+                self.model.buffer.delete_backward();
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Delete => {
+                self.model.buffer.delete_forward();
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Enter => {
+                self.model.buffer.insert_newline();
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Tab => {
+                self.model.buffer.insert_tab(self.model.config.tab_width);
+                EventOutcome::Consumed
+            }
+            _ => {
+                let action_name = self.keymap.resolve(code.clone(), modifiers.clone());
+                if let Some(name) = action_name {
+                    let result = self.actions.dispatch(&mut self.model, name, None);
+                    self.apply_outcome(result, state);
+                    EventOutcome::Consumed
+                } else {
+                    EventOutcome::Ignored
+                }
+            }
+        }
+    }
+
+    #[allow(unused_variables)]
+    fn handle_visual_key(
+        &mut self,
+        code: &KeyEventCode,
+        modifiers: &quickshelf::event::KeyModifiers,
+        state: &mut AppState,
+    ) -> EventOutcome {
+        match code {
+            KeyEventCode::Esc => {
+                self.stop_visual();
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Char('v') => {
+                self.stop_visual();
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Char('d') => {
+                self.execute_operator_on_visual(PendingOp::Delete, state);
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Char('y') => {
+                self.execute_operator_on_visual(PendingOp::Yank, state);
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Char('c') => {
+                self.execute_operator_on_visual(PendingOp::Change, state);
+                EventOutcome::Consumed
+            }
+            KeyEventCode::Char('h')
+            | KeyEventCode::Char('j')
+            | KeyEventCode::Char('k')
+            | KeyEventCode::Char('l')
+            | KeyEventCode::Char('w')
+            | KeyEventCode::Char('b')
+            | KeyEventCode::Char('e')
+            | KeyEventCode::Char('0')
+            | KeyEventCode::Char('$')
+            | KeyEventCode::Left
+            | KeyEventCode::Right
+            | KeyEventCode::Up
+            | KeyEventCode::Down
+            | KeyEventCode::Home
+            | KeyEventCode::End => {
+                self.handle_normal_key(code, modifiers, state);
+                EventOutcome::Consumed
+            }
+            _ => EventOutcome::Ignored,
+        }
+    }
+
+    fn start_visual(&mut self, mode: VisualMode) {
+        self.visual_mode = mode;
+        self.visual_start = Some((self.model.buffer.cursor_row, self.model.buffer.cursor_col));
+        self.model.enter_visual();
+    }
+
+    fn stop_visual(&mut self) {
+        self.visual_start = None;
+        self.model.enter_normal();
+    }
+
+    fn visual_range(&self) -> Option<((usize, usize), (usize, usize))> {
+        let start = self.visual_start?;
+        let end = (self.model.buffer.cursor_row, self.model.buffer.cursor_col);
+        if start > end {
+            Some((end, start))
+        } else {
+            Some((start, end))
+        }
+    }
+
+    #[allow(unused_variables)]
+    fn execute_operator_motion(
+        &mut self,
+        op: PendingOp,
+        code: &KeyEventCode,
+        modifiers: &quickshelf::event::KeyModifiers,
+        state: &mut AppState,
+    ) -> EventOutcome {
+        let start = (self.model.buffer.cursor_row, self.model.buffer.cursor_col);
+
+        let end = match code {
+            KeyEventCode::Char('h') => {
+                self.model.buffer.move_left();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('j') => {
+                self.model.buffer.move_down();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('k') => {
+                self.model.buffer.move_up();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('l') => {
+                self.model.buffer.move_right();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('w') => {
+                self.model.buffer.move_word_next();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('b') => {
+                self.model.buffer.move_word_prev();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('e') => {
+                self.model.buffer.move_word_end();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('0') => {
+                self.model.buffer.move_home();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('$') => {
+                self.model.buffer.move_end();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('g') => {
+                self.model.buffer.move_doc_start();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('G') => {
+                self.model.buffer.move_doc_end();
+                (self.model.buffer.cursor_row, self.model.buffer.cursor_col)
+            }
+            KeyEventCode::Char('d') => {
+                self.model.push_undo();
+                let line_text = self.model.buffer.delete_line();
+                self.register = line_text;
+                self.model.set_status("deleted line");
+                return EventOutcome::Consumed;
+            }
+            KeyEventCode::Char('y') => {
+                self.register = self.model.buffer.yank_line();
+                self.model.set_status("yanked line");
+                return EventOutcome::Consumed;
+            }
+            KeyEventCode::Char('c') => {
+                self.model.push_undo();
+                let _ = self.model.buffer.delete_line();
+                self.model.enter_insert();
+                self.model.set_status("-- INSERT --");
+                return EventOutcome::Consumed;
+            }
+            KeyEventCode::Char('x') => {
+                self.model.push_undo();
+                let row = self.model.buffer.cursor_row;
+                let col = self.model.buffer.cursor_col;
+                if col < self.model.buffer.rows[row].char_count() {
+                    let deleted = self.model.buffer.delete_range((row, col), (row, col + 1));
+                    if !deleted.is_empty() {
+                        self.register = deleted;
+                    }
+                }
+                self.model.set_status("deleted char");
+                return EventOutcome::Consumed;
+            }
+            _ => {
+                self.model.set_status("operation cancelled");
+                return EventOutcome::Consumed;
+            }
+        };
+
+        let (start, end) = if start <= end {
+            (start, end)
+        } else {
+            (end, start)
+        };
+
+        match op {
+            PendingOp::Delete => {
+                self.model.push_undo();
+                let deleted = self.model.buffer.delete_range(start, end);
+                if !deleted.is_empty() {
+                    self.register = deleted;
+                }
+                self.model.set_status("deleted");
+            }
+            PendingOp::Yank => {
+                let yanked = self.model.buffer.yank_range(start, end);
+                self.register = yanked;
+                self.model.set_status("yanked");
+            }
+            PendingOp::Change => {
+                self.model.push_undo();
+                let _deleted = self.model.buffer.delete_range(start, end);
+                self.model.enter_insert();
+                self.model.set_status("-- INSERT --");
+            }
+        }
+
+        self.ensure_cursor_visible();
+        EventOutcome::Consumed
+    }
+
+    #[allow(unused_variables)]
+    fn execute_operator_on_visual(&mut self, op: PendingOp, state: &mut AppState) -> EventOutcome {
+        let Some((start, end)) = self.visual_range() else {
+            self.stop_visual();
+            return EventOutcome::Consumed;
+        };
+
+        match op {
+            PendingOp::Delete => {
+                self.model.push_undo();
+                let deleted = self.model.buffer.delete_range(start, end);
+                if !deleted.is_empty() {
+                    self.register = deleted;
+                }
+                self.model.set_status("deleted selection");
+            }
+            PendingOp::Yank => {
+                let yanked = self.model.buffer.yank_range(start, end);
+                self.register = yanked;
+                self.model.set_status("yanked selection");
+            }
+            PendingOp::Change => {
+                self.model.push_undo();
+                let _deleted = self.model.buffer.delete_range(start, end);
+                self.model.enter_insert();
+                self.model.set_status("-- INSERT --");
+            }
+        }
+
+        self.stop_visual();
+        self.ensure_cursor_visible();
+        EventOutcome::Consumed
     }
 }
 
@@ -630,28 +1059,13 @@ impl Component for Editor {
                 }
                 let code = key.code.clone();
                 let modifiers = key.modifiers.clone();
-                let action_name = self
-                    .keymap
-                    .resolve(code.clone(), modifiers.clone())
-                    .map(|s| s.to_string());
-                let result = match action_name.as_ref() {
-                    Some(name) => self.actions.dispatch(&mut self.model, name, None),
-                    None => {
-                        if let KeyEventCode::Char(c) = code {
-                            if !modifiers.ctrl && !modifiers.alt && !modifiers.super_key {
-                                self.model.buffer.insert_char(c);
-                            }
-                        }
-                        ActionOutcome::None
-                    }
+                let result = match self.model.mode {
+                    crate::model::Mode::Normal => self.handle_normal_key(&code, &modifiers, state),
+                    crate::model::Mode::Insert => self.handle_insert_key(&code, &modifiers, state),
+                    crate::model::Mode::Visual => self.handle_visual_key(&code, &modifiers, state),
                 };
-                self.apply_outcome(result, state);
                 self.ensure_cursor_visible();
-                if action_name.is_some() || matches!(code, KeyEventCode::Char(_)) {
-                    EventOutcome::Consumed
-                } else {
-                    EventOutcome::Ignored
-                }
+                result
             }
             Event::Mouse(m) => {
                 if self.model.prompt.is_some() {

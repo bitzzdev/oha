@@ -12,6 +12,16 @@ pub enum PromptKind {
     GotoLine,
 }
 
+/// Editor interaction mode. All actions are invoked through shortcuts; there
+/// is no colon command-line mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    Normal,
+    Insert,
+    Visual,
+}
+
 /// An interactive prompt.
 #[derive(Debug, Clone)]
 pub struct Prompt {
@@ -85,6 +95,9 @@ pub struct EditorModel {
     pub pending_quit: bool,
     pub screen_rows: usize,
     pub screen_cols: usize,
+    pub mode: Mode,
+    pub undo_stack: Vec<Buffer>,
+    pub redo_stack: Vec<Buffer>,
 }
 
 impl Default for EditorModel {
@@ -110,6 +123,9 @@ impl EditorModel {
             pending_quit: false,
             screen_rows: 24,
             screen_cols: 80,
+            mode: Mode::default(),
+            undo_stack: Vec::new(),
+            redo_stack: Vec::new(),
         }
     }
 
@@ -214,6 +230,67 @@ impl EditorModel {
 
     pub fn buffer_is_dirty(&self) -> bool {
         self.buffer.dirty
+    }
+    /// Push the current buffer onto the undo stack and clear the redo stack.
+    pub fn push_undo(&mut self) {
+        if self.undo_stack.len() >= 500 {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack.push(self.buffer.clone());
+        self.redo_stack.clear();
+    }
+
+    /// Restore the last undo snapshot. Returns true if a snapshot was restored.
+    pub fn undo(&mut self) -> bool {
+        if let Some(snapshot) = self.undo_stack.pop() {
+            self.redo_stack.push(self.buffer.clone());
+            self.buffer = snapshot;
+            self.set_status("undo");
+            true
+        } else {
+            self.set_status("nothing to undo");
+            false
+        }
+    }
+
+    /// Restore the last redo snapshot. Returns true if a snapshot was restored.
+    pub fn redo(&mut self) -> bool {
+        if let Some(snapshot) = self.redo_stack.pop() {
+            self.undo_stack.push(self.buffer.clone());
+            self.buffer = snapshot;
+            self.set_status("redo");
+            true
+        } else {
+            self.set_status("nothing to redo");
+            false
+        }
+    }
+
+    /// Enter insert mode, saving an undo snapshot first.
+    pub fn enter_insert(&mut self) {
+        if self.mode != Mode::Insert {
+            self.push_undo();
+        }
+        self.mode = Mode::Insert;
+        self.set_status("-- INSERT --");
+    }
+
+    /// Enter normal mode.
+    pub fn enter_normal(&mut self) {
+        if self.mode != Mode::Normal {
+            self.push_undo();
+        }
+        self.mode = Mode::Normal;
+        self.set_status("-- NORMAL --");
+    }
+
+    /// Enter visual mode.
+    pub fn enter_visual(&mut self) {
+        if self.mode != Mode::Visual {
+            self.push_undo();
+        }
+        self.mode = Mode::Visual;
+        self.set_status("-- VISUAL --");
     }
 }
 

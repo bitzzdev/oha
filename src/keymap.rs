@@ -104,6 +104,19 @@ impl Keymap {
         add("enter", "insert_newline");
         add("tab", "insert_tab");
         add("ctrl-h", "delete_backward");
+
+        // Modal editing (Neovim-style shortcuts, no colon commands).
+        add("i", "enter_insert");
+        add("v", "enter_visual");
+        add("d", "delete_op");
+        add("y", "yank_op");
+        add("c", "change_op");
+        add("x", "delete_char");
+        add("p", "put_after");
+        add("P", "put_before");
+        add("u", "undo");
+        add("ctrl-r", "redo");
+
         Keymap { binds }
     }
 }

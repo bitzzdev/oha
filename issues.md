@@ -24,3 +24,5 @@
 - README.md used `make` commands for a Rust project. Replaced with `cargo`
   commands (build, install, uninstall) which are idiomatic for Rust.
 - Pre-prod promoted to c034917 on both GitHub and GitLab. CI green for exact SHA.
+- Phase 1 modal editing implemented and verified (Normal/Insert/Visual modes,
+  motions, operators, undo/redo, visual selection, mode indicator).

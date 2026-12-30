@@ -2,7 +2,17 @@
 
 `oha` is a terminal-based fullscreen text editor for Linux, written in Rust and built on [QuickShelf](https://github.com/xehhq/quickShelf).
 
-Features:
+## Modal editing
+
+`oha` is driven entirely by keyboard shortcuts. There is no colon (`:`) command-line mode. The editor starts in **Normal** mode and switches modes with shortcuts:
+
+- `i` — enter Insert mode (type text)
+- `v` — enter Visual mode (select text)
+- `Esc` — return to Normal mode from Insert or Visual mode
+
+In Normal mode, every keypress is a command, not text input.
+
+## Features
 
 - Fullscreen TUI interface using ANSI terminal control
 - Left-side file manager toggled with `Ctrl+E`
@@ -21,6 +31,48 @@ Features:
 - Configurable keybinds via TOML config file
 - Custom external commands (`exec:`) bound to keys
 - Mouse support (click to position cursor, scroll to scroll buffer)
+
+## Normal mode shortcuts
+
+### Motions
+| Key | Action |
+|-----|--------|
+| `h` | Move cursor left |
+| `j` | Move cursor down |
+| `k` | Move cursor up |
+| `l` | Move cursor right |
+| `w` | Move to start of next word |
+| `b` | Move to start of previous word |
+| `e` | Move to end of current word |
+| `0` | Move to start of line |
+| `$` | Move to end of line |
+| `g` `g` | Move to first line |
+| `G` | Move to last line |
+
+### Operators
+| Key | Action |
+|-----|--------|
+| `d` + motion | Delete text (e.g. `dw` deletes a word, `dd` deletes a line) |
+| `y` + motion | Yank (copy) text (e.g. `yw` yanks a word, `yy` yanks a line) |
+| `c` + motion | Change text (delete then enter Insert mode) |
+| `x` | Delete character under cursor |
+| `p` | Put (paste) after cursor |
+| `P` | Put (paste) before cursor |
+
+### Undo / Redo
+| Key | Action |
+|-----|--------|
+| `u` | Undo |
+| `Ctrl+r` | Redo |
+
+## Visual mode
+
+Press `v` in Normal mode to enter Visual mode. Move the cursor to select text, then:
+
+- `d` — delete selection
+- `y` — yank (copy) selection
+- `c` — change selection (delete and enter Insert mode)
+- `v` or `Esc` — exit Visual mode
 
 ## Config
 

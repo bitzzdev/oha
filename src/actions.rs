@@ -200,6 +200,24 @@ impl Actions {
             ActionOutcome::None
         });
 
+        // Modal editing.
+        reg!("enter_insert", |model, _| {
+            model.enter_insert();
+            ActionOutcome::None
+        });
+        reg!("enter_visual", |model, _| {
+            model.enter_visual();
+            ActionOutcome::None
+        });
+        reg!("delete_op", |_model, _| { ActionOutcome::None });
+        reg!("yank_op", |_model, _| { ActionOutcome::None });
+        reg!("change_op", |_model, _| { ActionOutcome::None });
+        reg!("delete_char", |_model, _| { ActionOutcome::None });
+        reg!("put_after", |_model, _| { ActionOutcome::None });
+        reg!("put_before", |_model, _| { ActionOutcome::None });
+        reg!("undo", |_model, _| { ActionOutcome::None });
+        reg!("redo", |_model, _| { ActionOutcome::None });
+
         Self {
             commands,
             execs: HashMap::new(),

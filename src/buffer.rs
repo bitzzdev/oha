@@ -288,6 +288,270 @@ impl Buffer {
     pub fn set_dirty(&mut self, value: bool) {
         self.dirty = value;
     }
+
+    /// Word-character check for motions.
+    fn is_word_char(c: char) -> bool {
+        c.is_alphanumeric() || c == '_'
+    }
+
+    /// Move cursor to the start of the next word.
+    pub fn move_word_next(&mut self) {
+        self.clamp_cursor();
+        let row_idx = self.cursor_row;
+        let row_len = self.rows[row_idx].char_count();
+        let mut col = self.cursor_col;
+        let chars: Vec<char> = self.rows[row_idx].chars.chars().collect();
+
+        // Skip word chars at/after current position (move past current word).
+        while col < row_len && Self::is_word_char(chars[col]) {
+            col += 1;
+        }
+        // Skip non-word chars to reach the start of the next word.
+        while col < row_len && !Self::is_word_char(chars[col]) {
+            col += 1;
+        }
+
+        if col >= row_len && self.cursor_row + 1 < self.rows.len() {
+            self.cursor_row += 1;
+            self.cursor_col = 0;
+        } else {
+            self.cursor_col = col.min(row_len);
+        }
+        self.clamp_cursor();
+    }
+
+    /// Move cursor to the start of the previous word.
+    pub fn move_word_prev(&mut self) {
+        self.clamp_cursor();
+        if self.cursor_col == 0 && self.cursor_row == 0 {
+            return;
+        }
+        let mut row = self.cursor_row;
+        let mut col = self.cursor_col;
+
+        if col == 0 {
+            row = row.saturating_sub(1);
+            col = self.rows[row].char_count();
+        }
+
+        let chars: Vec<char> = self.rows[row].chars.chars().collect();
+
+        if col > 0 && Self::is_word_char(chars[col - 1]) {
+            // Inside or at end of a word: skip word chars backwards.
+            while col > 0 && Self::is_word_char(chars[col - 1]) {
+                col -= 1;
+            }
+        } else {
+            // At a non-word char: skip non-word chars, then word chars.
+            while col > 0 && !Self::is_word_char(chars[col - 1]) {
+                col -= 1;
+            }
+            while col > 0 && Self::is_word_char(chars[col - 1]) {
+                col -= 1;
+            }
+        }
+
+        self.cursor_row = row;
+        self.cursor_col = col;
+        self.clamp_cursor();
+    }
+
+    /// Move cursor to the end of the current word.
+    pub fn move_word_end(&mut self) {
+        self.clamp_cursor();
+        let row_idx = self.cursor_row;
+        let row_len = self.rows[row_idx].char_count();
+        let mut col = self.cursor_col;
+        let chars: Vec<char> = self.rows[row_idx].chars.chars().collect();
+
+        while col < row_len && Self::is_word_char(chars[col]) {
+            col += 1;
+        }
+
+        self.cursor_col = col.min(row_len);
+        self.clamp_cursor();
+    }
+
+    /// Move cursor to the first line.
+    pub fn move_doc_start(&mut self) {
+        self.cursor_row = 0;
+        self.cursor_col = 0;
+        self.clamp_cursor();
+    }
+
+    /// Move cursor to the last line.
+    pub fn move_doc_end(&mut self) {
+        self.cursor_row = self.rows.len().saturating_sub(1);
+        self.clamp_cursor();
+    }
+
+    /// Move cursor to the given 1-based line number.
+    pub fn move_to_line(&mut self, line: usize) {
+        self.cursor_row = line
+            .saturating_sub(1)
+            .min(self.rows.len().saturating_sub(1));
+        self.cursor_col = 0;
+        self.clamp_cursor();
+    }
+
+    /// Delete characters from `start` to `end` (end exclusive).
+    /// Returns the deleted text.
+    pub fn delete_range(&mut self, start: (usize, usize), end: (usize, usize)) -> String {
+        let (start_row, start_col) = start;
+        let (end_row, end_col) = end;
+
+        if start_row > end_row || (start_row == end_row && start_col >= end_col) {
+            return String::new();
+        }
+
+        if start_row == end_row {
+            let row = self.rows.get_mut(start_row).unwrap();
+            let start_byte = row.byte_offset(start_col);
+            let end_byte = row.byte_offset(end_col);
+            let deleted: String = row.chars[start_byte..end_byte].chars().collect();
+            row.chars.drain(start_byte..end_byte);
+            self.cursor_row = start_row;
+            self.cursor_col = start_col;
+            self.dirty = true;
+            deleted
+        } else {
+            let first_row = self.rows.get(start_row).unwrap();
+            let start_byte = first_row.byte_offset(start_col);
+            let kept_start: String = first_row.chars[..start_byte].chars().collect();
+
+            let last_row = self.rows.get(end_row).unwrap();
+            let end_byte = last_row.byte_offset(end_col);
+            let kept_end: String = last_row.chars[end_byte..].chars().collect();
+
+            let mut deleted = String::new();
+            deleted.push_str(&first_row.chars[start_byte..]);
+            deleted.push('\n');
+            for r in (start_row + 1)..end_row {
+                deleted.push_str(&self.rows[r].chars);
+                deleted.push('\n');
+            }
+            deleted.push_str(&last_row.chars[..end_byte]);
+
+            let new_row = Row::new(&format!("{}{}", kept_start, kept_end));
+            self.rows[start_row] = new_row;
+            self.rows.drain(start_row + 1..=end_row);
+
+            self.cursor_row = start_row;
+            self.cursor_col = kept_start.chars().count();
+            self.dirty = true;
+            deleted
+        }
+    }
+
+    /// Yank (copy) a range without modifying the buffer.
+    pub fn yank_range(&self, start: (usize, usize), end: (usize, usize)) -> String {
+        let (start_row, start_col) = start;
+        let (end_row, end_col) = end;
+
+        if start_row > end_row || (start_row == end_row && start_col >= end_col) {
+            return String::new();
+        }
+
+        if start_row == end_row {
+            let row = self.rows.get(start_row).unwrap();
+            let start_byte = row.byte_offset(start_col);
+            let end_byte = row.byte_offset(end_col);
+            return row.chars[start_byte..end_byte].chars().collect();
+        }
+
+        let mut result = String::new();
+        let first_row = self.rows.get(start_row).unwrap();
+        let start_byte = first_row.byte_offset(start_col);
+        result.push_str(&first_row.chars[start_byte..]);
+        result.push('\n');
+        for r in (start_row + 1)..end_row {
+            result.push_str(&self.rows[r].chars);
+            result.push('\n');
+        }
+        let last_row = self.rows.get(end_row).unwrap();
+        let end_byte = last_row.byte_offset(end_col);
+        result.push_str(&last_row.chars[..end_byte]);
+        result
+    }
+
+    /// Delete the current line and return its text (with trailing newline).
+    pub fn delete_line(&mut self) -> String {
+        self.clamp_cursor();
+        let row = self.cursor_row;
+        let line_text = self.rows[row].chars.clone();
+
+        self.rows.remove(row);
+        if self.rows.is_empty() {
+            self.rows.push(Row::new(""));
+        }
+        let last = self.rows.len().saturating_sub(1);
+        if row >= self.rows.len() {
+            self.cursor_row = last;
+        }
+        self.cursor_col = if row == self.cursor_row {
+            self.rows[self.cursor_row].char_count()
+        } else {
+            0
+        };
+        self.dirty = true;
+        line_text
+    }
+
+    /// Yank (copy) the current line (with trailing newline).
+    pub fn yank_line(&self) -> String {
+        self.rows
+            .get(self.cursor_row)
+            .map(|r| format!("{}\n", r.chars))
+            .unwrap_or_default()
+    }
+
+    /// Put (paste) text at the cursor.
+    /// If `after` is true, insert after the cursor; otherwise before.
+    /// If `text` ends with '\n', the put is line-wise (inserts new line(s)).
+    pub fn put(&mut self, text: &str, after: bool) {
+        if text.is_empty() {
+            return;
+        }
+        self.clamp_cursor();
+
+        let line_wise = text.ends_with('\n');
+        let text = text.trim_end_matches('\n');
+
+        if line_wise && !text.is_empty() {
+            let rows: Vec<&str> = text.split('\n').collect();
+            let insert_at = if after {
+                self.cursor_row + 1
+            } else {
+                self.cursor_row
+            };
+            let mut offset = 0usize;
+            for r in rows {
+                if !r.is_empty() {
+                    self.rows.insert(insert_at + offset, Row::new(r));
+                    offset += 1;
+                }
+            }
+            if after {
+                self.cursor_row = insert_at + offset.saturating_sub(1);
+            } else {
+                self.cursor_row = insert_at;
+            }
+            self.cursor_col = 0;
+        } else if !text.is_empty() {
+            let col = if after {
+                self.cursor_col + 1
+            } else {
+                self.cursor_col
+            };
+            let row_idx = self.cursor_row;
+            let byte = self.rows[row_idx].byte_offset(col);
+            self.rows[row_idx].chars.insert_str(byte, text);
+            self.cursor_col = col + text.chars().count();
+        }
+
+        self.dirty = true;
+        self.clamp_cursor();
+    }
 }
 
 impl Row {
@@ -335,5 +599,214 @@ mod tests {
             .join("\n");
         assert_eq!(a, c);
         let _ = std::fs::remove_file(tmp);
+    }
+
+    #[test]
+    fn move_word_next_basic() {
+        let mut b = Buffer::new();
+        for c in "hello world".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_col = 0;
+        b.move_word_next();
+        assert_eq!(b.cursor_col, 6);
+        assert_eq!(b.cursor_row, 0);
+    }
+
+    #[test]
+    fn move_word_next_wraps_to_next_line() {
+        let mut b = Buffer::new();
+        for c in "hi".chars() {
+            b.insert_char(c);
+        }
+        b.insert_newline();
+        for c in "word".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_row = 0;
+        b.cursor_col = 2;
+        b.move_word_next();
+        assert_eq!(b.cursor_row, 1);
+        assert_eq!(b.cursor_col, 0);
+    }
+
+    #[test]
+    fn move_word_prev_basic() {
+        let mut b = Buffer::new();
+        for c in "hello world".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_col = 11;
+        b.move_word_prev();
+        assert_eq!(b.cursor_col, 6);
+    }
+
+    #[test]
+    fn move_word_prev_from_space() {
+        let mut b = Buffer::new();
+        for c in "hello world".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_col = 5;
+        b.move_word_prev();
+        assert_eq!(b.cursor_col, 0);
+    }
+
+    #[test]
+    fn move_word_end_basic() {
+        let mut b = Buffer::new();
+        for c in "hello world".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_col = 0;
+        b.move_word_end();
+        assert_eq!(b.cursor_col, 5);
+    }
+
+    #[test]
+    fn move_doc_start_and_end() {
+        let mut b = Buffer::new();
+        b.insert_char('a');
+        b.insert_newline();
+        b.insert_char('b');
+        b.insert_newline();
+        b.insert_char('c');
+        b.cursor_row = 2;
+        b.move_doc_start();
+        assert_eq!(b.cursor_row, 0);
+        assert_eq!(b.cursor_col, 0);
+        b.move_doc_end();
+        assert_eq!(b.cursor_row, 2);
+    }
+
+    #[test]
+    fn move_to_line_works() {
+        let mut b = Buffer::new();
+        b.insert_char('a');
+        b.insert_newline();
+        b.insert_char('b');
+        b.insert_newline();
+        b.insert_char('c');
+        b.move_to_line(3);
+        assert_eq!(b.cursor_row, 2);
+        b.move_to_line(10);
+        assert_eq!(b.cursor_row, 2);
+    }
+
+    #[test]
+    fn delete_range_single_line() {
+        let mut b = Buffer::new();
+        for c in "hello world".chars() {
+            b.insert_char(c);
+        }
+        let deleted = b.delete_range((0, 0), (0, 5));
+        assert_eq!(deleted, "hello");
+        assert_eq!(b.current_row().chars, " world");
+        assert_eq!(b.cursor_col, 0);
+    }
+
+    #[test]
+    fn delete_range_multi_line() {
+        let mut b = Buffer::new();
+        b.insert_char('a');
+        b.insert_char('b');
+        b.insert_char('c');
+        b.insert_newline();
+        b.insert_char('d');
+        b.insert_char('e');
+        b.insert_char('f');
+        let deleted = b.delete_range((0, 1), (1, 2));
+        assert_eq!(deleted, "bc\nde");
+        assert_eq!(b.row_count(), 1);
+        assert_eq!(b.current_row().chars, "af");
+    }
+
+    #[test]
+    fn yank_range_single_line() {
+        let mut b = Buffer::new();
+        for c in "hello world".chars() {
+            b.insert_char(c);
+        }
+        let yanked = b.yank_range((0, 0), (0, 5));
+        assert_eq!(yanked, "hello");
+        assert_eq!(b.current_row().chars, "hello world");
+    }
+
+    #[test]
+    fn yank_range_multi_line() {
+        let mut b = Buffer::new();
+        b.insert_char('a');
+        b.insert_char('b');
+        b.insert_newline();
+        b.insert_char('c');
+        b.insert_char('d');
+        let yanked = b.yank_range((0, 1), (1, 1));
+        assert_eq!(yanked, "b\nc");
+    }
+
+    #[test]
+    fn delete_and_yank_line() {
+        let mut b = Buffer::new();
+        for c in "hi".chars() {
+            b.insert_char(c);
+        }
+        b.insert_newline();
+        for c in "there".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_row = 1;
+        let yanked = b.yank_line();
+        assert_eq!(yanked, "there\n");
+        let deleted = b.delete_line();
+        assert_eq!(deleted, "there");
+        assert_eq!(b.row_count(), 1);
+    }
+
+    #[test]
+    fn put_char_wise() {
+        let mut b = Buffer::new();
+        for c in "hello".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_col = 2;
+        b.put("XY", false);
+        assert_eq!(b.current_row().chars, "heXYllo");
+        assert_eq!(b.cursor_col, 4);
+    }
+
+    #[test]
+    fn put_after_cursor() {
+        let mut b = Buffer::new();
+        for c in "hello".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_col = 2;
+        b.put("XY", true);
+        assert_eq!(b.current_row().chars, "helXYlo");
+        assert_eq!(b.cursor_col, 5);
+    }
+
+    #[test]
+    fn put_line_wise() {
+        let mut b = Buffer::new();
+        for c in "first".chars() {
+            b.insert_char(c);
+        }
+        b.insert_newline();
+        for c in "third".chars() {
+            b.insert_char(c);
+        }
+        b.cursor_row = 0;
+        b.put("second\n", true);
+        assert_eq!(b.row_count(), 3);
+        assert_eq!(b.rows[1].chars, "second");
+    }
+
+    #[test]
+    fn delete_range_empty_returns_empty() {
+        let mut b = Buffer::new();
+        b.insert_char('a');
+        let deleted = b.delete_range((0, 0), (0, 0));
+        assert_eq!(deleted, "");
     }
 }
