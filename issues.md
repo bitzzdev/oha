@@ -21,4 +21,6 @@
   after CI passes.
 - README.md broken markdown syntax: all inline code spans were backslash-escaped
   (\` instead of `). Removed backslash escapes so code spans render correctly.
-- Pre-prod promoted to 5184c60 on both GitHub and GitLab. CI green for exact SHA.
+- README.md used `make` commands for a Rust project. Replaced with `cargo`
+  commands (build, install, uninstall) which are idiomatic for Rust.
+- Pre-prod promoted to c034917 on both GitHub and GitLab. CI green for exact SHA.
