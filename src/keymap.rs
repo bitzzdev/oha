@@ -45,11 +45,11 @@ impl Keymap {
 
     /// Build the canonical string for a key (e.g. "ctrl-s").
     fn serialize_key(code: KeyEventCode, modifiers: KeyModifiers) -> String {
-        let mut parts = Vec::new();
-        if modifiers.ctrl { parts.push("ctrl"); }
-        if modifiers.alt { parts.push("alt"); }
-        if modifiers.shift { parts.push("shift"); }
-        if modifiers.super_key { parts.push("super"); }
+        let mut parts: Vec<String> = Vec::new();
+        if modifiers.ctrl { parts.push("ctrl".to_string()); }
+        if modifiers.alt { parts.push("alt".to_string()); }
+        if modifiers.shift { parts.push("shift".to_string()); }
+        if modifiers.super_key { parts.push("super".to_string()); }
         parts.push(code_to_string(code));
         parts.join("-")
     }
@@ -61,7 +61,7 @@ impl Keymap {
 
     fn defaults() -> Self {
         let mut binds = HashMap::new();
-        let add = |key: &str, action: &str| {
+        let mut add = |key: &str, action: &str| {
             if let Some(code) = parse_key(key) {
                 let modifiers = modifiers_from_string(key);
                 binds.insert(Self::serialize_key(code, modifiers), action.to_string());

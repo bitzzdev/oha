@@ -564,7 +564,7 @@ impl Component for Editor {
                 }
                 let code = key.code.clone();
                 let modifiers = key.modifiers.clone();
-                let action_name = self.keymap.resolve(code, modifiers).map(|s| s.to_string());
+                let action_name = self.keymap.resolve(code.clone(), modifiers.clone()).map(|s| s.to_string());
                 let result = match action_name {
                     Some(name) => self.actions.dispatch(&mut self.model, &name, None),
                     None => {

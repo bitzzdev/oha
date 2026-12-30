@@ -132,8 +132,10 @@ impl EditorModel {
     /// Save to the current filename, prompting save_as if none is set.
     pub fn save_file(&mut self) -> std::io::Result<bool> {
         // Returns true if saved to a (new) path.
-        let Some(name) = &self.buffer.filename else { return Ok(false); };
-        self.buffer.save(Some(std::path::Path::new(name)))?;
+        if self.buffer.filename.is_none() {
+            return Ok(false);
+        }
+        self.buffer.save(None)?;
         Ok(true)
     }
 
