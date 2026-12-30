@@ -1,0 +1,40 @@
+[package]
+name = "oha"
+version = "0.1.0"
+edition = "2021"
+description = "Terminal-based fullscreen text editor for Linux, built on QuickShelf"
+authors = ["bitzzdev <bitzzdev@gmail.com>"]
+license = "MIT"
+repository = "https://github.com/bitzzdev/oha"
+readme = "README.md"
+keywords = ["text-editor", "tui", "terminal", "quickshelf", "linux"]
+categories = ["command-line-interface", "text-editors", "terminal-user-interface"]
+
+[lib]
+name = "oha_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "oha"
+path = "src/main.rs"
+
+[dependencies]
+# QuickShelf TUI framework (github.com/xehhq/quickShelf) - the application base.
+quickshelf = { git = "https://github.com/xehhq/quickShelf.git" }
+# Match QuickShelf's pinned versions to avoid duplicate/competing copies.
+ratatui = "0.27"
+crossterm = "0.27"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+dirs = "5"
+
+[dev-dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[workspace]

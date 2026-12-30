@@ -1,40 +1,26 @@
-CC ?= cc
+CARGO ?= cargo
 PREFIX ?= /usr/local
+DESTDIR ?=
 BIN ?= oha
 
-UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
+.PHONY: all clean install uninstall test fmt
 
-CFLAGS ?= -std=c11 -O2 -Wall -Wextra -pedantic
-LDFLAGS ?=
+all:
+	$(CARGO) build --release
 
-ifeq ($(OS),Windows_NT)
-    BIN_EXT := .exe
-else
-    BIN_EXT :=
-endif
+test:
+	$(CARGO) test
 
-TARGET := $(BIN)$(BIN_EXT)
-SRC := src/main.c
-
-ifeq ($(UNAME_S),Darwin)
-    CFLAGS += -D_DARWIN_C_SOURCE
-else
-    CFLAGS += -D_DEFAULT_SOURCE
-endif
-
-.PHONY: all clean install uninstall
-
-all: $(TARGET)
-
-$(TARGET): $(SRC)
-	$(CC) $(CFLAGS) $(SRC) -o $@ $(LDFLAGS)
-
-install: $(TARGET)
-	install -d $(PREFIX)/bin
-	install $(TARGET) $(PREFIX)/bin/$(TARGET)
-
-uninstall:
-	rm -f $(PREFIX)/bin/$(TARGET)
+fmt:
+	$(CARGO) fmt
 
 clean:
-	rm -f $(TARGET)
+	$(CARGO) clean
+
+install:
+	$(CARGO) build --release
+	install -d $(DESTDIR)$(PREFIX)/bin
+	install -m 0755 target/release/$(BIN) $(DESTDIR)$(PREFIX)/bin/$(BIN)
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/$(BIN)
