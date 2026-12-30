@@ -3,15 +3,15 @@
 use crate::buffer::Highlight;
 
 const C_KEYWORDS: &[&str] = &[
-    "break", "case", "char", "const", "continue", "default", "do", "double",
-    "else", "enum", "extern", "float", "for", "goto", "if", "inline", "int",
-    "long", "return", "short", "signed", "sizeof", "static", "struct", "switch",
-    "typedef", "union", "unsigned", "void", "volatile", "while",
+    "break", "case", "char", "const", "continue", "default", "do", "double", "else", "enum",
+    "extern", "float", "for", "goto", "if", "inline", "int", "long", "return", "short", "signed",
+    "sizeof", "static", "struct", "switch", "typedef", "union", "unsigned", "void", "volatile",
+    "while",
 ];
 
 const SHELL_KEYWORDS: &[&str] = &[
-    "if", "then", "else", "elif", "fi", "for", "in", "while", "do", "done",
-    "case", "esac", "function", "return", "local", "export",
+    "if", "then", "else", "elif", "fi", "for", "in", "while", "do", "done", "case", "esac",
+    "function", "return", "local", "export",
 ];
 
 pub fn is_c_keyword(word: &str) -> bool {
@@ -48,7 +48,8 @@ pub fn highlight_line(line: &str, kind: SyntaxKind) -> Vec<Highlight> {
     let mut i = 0;
     while i < chars.len() {
         // Shell line comment.
-        if kind == SyntaxKind::Shell && chars[i] == '#' && (i == 0 || chars[i - 1].is_whitespace()) {
+        if kind == SyntaxKind::Shell && chars[i] == '#' && (i == 0 || chars[i - 1].is_whitespace())
+        {
             for cell in &mut hl[i..] {
                 *cell = Highlight::Comment;
             }

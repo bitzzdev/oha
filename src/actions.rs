@@ -131,12 +131,30 @@ impl Actions {
         });
 
         // Cursor movement.
-        reg!("move_left", |model, _| { model.buffer.move_left(); ActionOutcome::None });
-        reg!("move_right", |model, _| { model.buffer.move_right(); ActionOutcome::None });
-        reg!("move_up", |model, _| { model.buffer.move_up(); ActionOutcome::None });
-        reg!("move_down", |model, _| { model.buffer.move_down(); ActionOutcome::None });
-        reg!("move_home", |model, _| { model.buffer.move_home(); ActionOutcome::None });
-        reg!("move_end", |model, _| { model.buffer.move_end(); ActionOutcome::None });
+        reg!("move_left", |model, _| {
+            model.buffer.move_left();
+            ActionOutcome::None
+        });
+        reg!("move_right", |model, _| {
+            model.buffer.move_right();
+            ActionOutcome::None
+        });
+        reg!("move_up", |model, _| {
+            model.buffer.move_up();
+            ActionOutcome::None
+        });
+        reg!("move_down", |model, _| {
+            model.buffer.move_down();
+            ActionOutcome::None
+        });
+        reg!("move_home", |model, _| {
+            model.buffer.move_home();
+            ActionOutcome::None
+        });
+        reg!("move_end", |model, _| {
+            model.buffer.move_end();
+            ActionOutcome::None
+        });
         reg!("move_word_left", |model, _| {
             move_to_word_boundary(&mut model.buffer, false);
             ActionOutcome::None
@@ -182,7 +200,10 @@ impl Actions {
             ActionOutcome::None
         });
 
-        Self { commands, execs: HashMap::new() }
+        Self {
+            commands,
+            execs: HashMap::new(),
+        }
     }
 
     /// Register a named action (a "custom function") callable from a keybind.
@@ -196,12 +217,7 @@ impl Actions {
     }
 
     /// Dispatch a bound action. `ch` is the typed character for `insert_char`.
-    pub fn dispatch(
-        &self,
-        model: &mut EditorModel,
-        name: &str,
-        ch: Option<&str>,
-    ) -> ActionOutcome {
+    pub fn dispatch(&self, model: &mut EditorModel, name: &str, ch: Option<&str>) -> ActionOutcome {
         if let Some(rest) = name.strip_prefix("exec:") {
             return match self.execs.get(rest) {
                 Some(cmd) => run_exec(model, cmd),

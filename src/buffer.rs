@@ -263,14 +263,9 @@ impl Buffer {
 
     /// Save the buffer to its filename (or the given path).
     pub fn save(&mut self, path: Option<&Path>) -> std::io::Result<()> {
-        let target = path.or_else(|| {
-            self.filename
-                .as_deref()
-                .map(Path::new)
-        });
-        let target = target.ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::InvalidInput, "no filename")
-        })?;
+        let target = path.or_else(|| self.filename.as_deref().map(Path::new));
+        let target = target
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "no filename"))?;
         let mut out = String::new();
         for (i, row) in self.rows.iter().enumerate() {
             if i > 0 {
@@ -326,8 +321,18 @@ mod tests {
         let tmp = std::env::temp_dir().join("oha-buffer-test.txt");
         b.save(Some(&tmp)).unwrap();
         let loaded = Buffer::load_file(&tmp).unwrap();
-        let a: String = b.rows.iter().map(|r| r.chars.as_str()).collect::<Vec<_>>().join("\n");
-        let c: String = loaded.rows.iter().map(|r| r.chars.as_str()).collect::<Vec<_>>().join("\n");
+        let a: String = b
+            .rows
+            .iter()
+            .map(|r| r.chars.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let c: String = loaded
+            .rows
+            .iter()
+            .map(|r| r.chars.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
         assert_eq!(a, c);
         let _ = std::fs::remove_file(tmp);
     }

@@ -2,11 +2,9 @@
 //! keybind dispatch and mouse handling.
 
 use quickshelf::component::{Component, ComponentId, EventOutcome};
-use quickshelf::event::{
-    Event, KeyEventCode, MouseButton, MouseCodeEvent,
-};
-use quickshelf::state::AppState;
+use quickshelf::event::{Event, KeyEventCode, MouseButton, MouseCodeEvent};
 use quickshelf::layout::{Alignment, Rect};
+use quickshelf::state::AppState;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Paragraph};
@@ -51,15 +49,15 @@ impl Editor {
                     ),
                     PromptKind::Find => (
                         "Find".to_string(),
-                        self.model.search.as_ref().map(|s| s.query.clone()).unwrap_or_default(),
+                        self.model
+                            .search
+                            .as_ref()
+                            .map(|s| s.query.clone())
+                            .unwrap_or_default(),
                     ),
                     PromptKind::GotoLine => ("Goto line".to_string(), String::new()),
                 };
-                self.model.prompt = Some(crate::model::Prompt {
-                    kind,
-                    input,
-                    hint,
-                });
+                self.model.prompt = Some(crate::model::Prompt { kind, input, hint });
             }
             ActionOutcome::ClosePrompt => {
                 self.model.prompt = None;
@@ -75,7 +73,9 @@ impl Editor {
     }
 
     fn confirm_prompt(&mut self) {
-        let Some(prompt) = self.model.prompt.take() else { return };
+        let Some(prompt) = self.model.prompt.take() else {
+            return;
+        };
         match prompt.kind {
             PromptKind::OpenFile => {
                 if !prompt.input.is_empty() {
@@ -102,14 +102,22 @@ impl Editor {
                     ..Default::default()
                 });
                 self.model.run_search();
-                if self.model.search.as_ref().map(|s| !s.matches.is_empty()).unwrap_or(false) {
+                if self
+                    .model
+                    .search
+                    .as_ref()
+                    .map(|s| !s.matches.is_empty())
+                    .unwrap_or(false)
+                {
                     self.model.go_to_match(0);
                 }
                 self.model.set_status(format!("find: {}", prompt.input));
             }
             PromptKind::GotoLine => {
                 if let Ok(line) = prompt.input.trim().parse::<usize>() {
-                    let row = line.saturating_sub(1).min(self.model.buffer.row_count().saturating_sub(1));
+                    let row = line
+                        .saturating_sub(1)
+                        .min(self.model.buffer.row_count().saturating_sub(1));
                     self.model.buffer.cursor_row = row;
                     self.model.buffer.cursor_col = 0;
                     self.model.buffer.scroll_row = row.saturating_sub(self.model.screen_rows / 2);
@@ -125,10 +133,12 @@ impl Editor {
         items.push("[d] ..".to_string());
         if let Ok(entries) = std::fs::read_dir(&dir) {
             let mut list: Vec<_> = entries.filter_map(|e| e.ok()).collect();
-            list.sort_by_key(|e| (
-                !e.file_type().map(|ft| ft.is_dir()).unwrap_or(false),
-                e.file_name().clone(),
-            ));
+            list.sort_by_key(|e| {
+                (
+                    !e.file_type().map(|ft| ft.is_dir()).unwrap_or(false),
+                    e.file_name().clone(),
+                )
+            });
             for e in list {
                 let name = e.file_name().to_string_lossy().to_string();
                 let is_dir = e.file_type().map(|ft| ft.is_dir()).unwrap_or(false);
@@ -136,7 +146,10 @@ impl Editor {
             }
         }
         self.model.browser_items = items;
-        self.model.browser_selected = self.model.browser_selected.min(self.model.browser_items.len().saturating_sub(1));
+        self.model.browser_selected = self
+            .model
+            .browser_selected
+            .min(self.model.browser_items.len().saturating_sub(1));
     }
 
     fn handle_browser_key(&mut self, key: &KeyEventCode) -> Option<EventOutcome> {
@@ -214,7 +227,11 @@ impl Editor {
 
     fn handle_mouse(&mut self, m: &MouseCodeEvent) -> EventOutcome {
         match m {
-            MouseCodeEvent::Press { button, column, row } => {
+            MouseCodeEvent::Press {
+                button,
+                column,
+                row,
+            } => {
                 if *button != MouseButton::Left {
                     return EventOutcome::Ignored;
                 }
@@ -222,8 +239,15 @@ impl Editor {
                 let row = *row as usize;
                 let height = self.model.screen_rows;
                 let browser_open = self.model.browser_open;
-                let browser_width = if browser_open { BROWSER_WIDTH as usize } else { 0 };
-                if browser_open && col < browser_width && row < height.saturating_sub(STATUS_HEIGHT as usize) {
+                let browser_width = if browser_open {
+                    BROWSER_WIDTH as usize
+                } else {
+                    0
+                };
+                if browser_open
+                    && col < browser_width
+                    && row < height.saturating_sub(STATUS_HEIGHT as usize)
+                {
                     let idx = self.model.browser_scroll + row;
                     if idx < self.model.browser_items.len() {
                         self.model.browser_selected = idx;
@@ -255,7 +279,8 @@ impl Editor {
                     self.model.browser_selected = self.model.browser_selected.saturating_sub(1);
                 } else {
                     let step = self.model.screen_rows.max(1) / 2;
-                    self.model.buffer.scroll_row = self.model.buffer.scroll_row.saturating_sub(step);
+                    self.model.buffer.scroll_row =
+                        self.model.buffer.scroll_row.saturating_sub(step);
                 }
                 EventOutcome::Consumed
             }
@@ -265,7 +290,8 @@ impl Editor {
                     self.model.browser_selected = (self.model.browser_selected + 1).min(last);
                 } else {
                     let step = self.model.screen_rows.max(1) / 2;
-                    self.model.buffer.scroll_row = self.model.buffer.scroll_row.saturating_add(step);
+                    self.model.buffer.scroll_row =
+                        self.model.buffer.scroll_row.saturating_add(step);
                 }
                 EventOutcome::Consumed
             }
@@ -286,7 +312,10 @@ impl Editor {
             } else {
                 0
             });
-        let visible = self.model.screen_rows.saturating_sub(STATUS_HEIGHT as usize);
+        let visible = self
+            .model
+            .screen_rows
+            .saturating_sub(STATUS_HEIGHT as usize);
 
         let mut new_scroll_col = buffer.scroll_col;
         if buffer.cursor_col >= new_scroll_col + text_width {
@@ -318,12 +347,19 @@ impl Editor {
         let end_row = (start_row + visible_height).min(self.model.buffer.row_count());
         let scroll_col = self.model.buffer.scroll_col;
         let show_ln = self.model.config.show_line_numbers;
-        let ln_width = if show_ln { LINE_NUMBER_WIDTH as usize } else { 0 };
+        let ln_width = if show_ln {
+            LINE_NUMBER_WIDTH as usize
+        } else {
+            0
+        };
         let text_width = (area.width as usize).saturating_sub(ln_width);
 
         let cursor_row = self.model.buffer.cursor_row;
         let mut lines = Vec::with_capacity(visible_height);
-        for (r, row) in self.model.buffer.rows[start_row..end_row].iter().enumerate() {
+        for (r, row) in self.model.buffer.rows[start_row..end_row]
+            .iter()
+            .enumerate()
+        {
             let actual_r = start_row + r;
             let hl = highlight_line(&row.chars, kind);
             let chars: Vec<char> = row.chars.chars().collect();
@@ -349,13 +385,18 @@ impl Editor {
                 i = j;
             }
             if spans.is_empty() {
-                spans.push(Span::styled(" ", Style::default().fg(Highlight::Normal.color())));
+                spans.push(Span::styled(
+                    " ",
+                    Style::default().fg(Highlight::Normal.color()),
+                ));
             }
             let mut line_spans: Vec<Span> = Vec::new();
             if show_ln {
                 let num = format!("{:>6} ", actual_r + 1);
                 let style = if actual_r == cursor_row {
-                    Style::default().fg(Color::Rgb(111, 166, 225)).add_modifier(Modifier::BOLD)
+                    Style::default()
+                        .fg(Color::Rgb(111, 166, 225))
+                        .add_modifier(Modifier::BOLD)
                 } else {
                     Style::default().fg(Color::Rgb(90, 100, 110))
                 };
@@ -379,7 +420,10 @@ impl Editor {
         }
         let start = self.model.browser_scroll.min(items.len().saturating_sub(1));
         let end = (start + visible).min(items.len());
-        let selected = self.model.browser_selected.min(items.len().saturating_sub(1));
+        let selected = self
+            .model
+            .browser_selected
+            .min(items.len().saturating_sub(1));
         let mut lines = Vec::new();
         for (r, entry) in items[start..end].iter().enumerate() {
             let style = if r == selected {
@@ -391,22 +435,36 @@ impl Editor {
                 Style::default()
             };
             lines.push(Line::from(Span::styled(
-                format!("{:<width$}", entry, width = (area.width as usize).saturating_sub(1)),
+                format!(
+                    "{:<width$}",
+                    entry,
+                    width = (area.width as usize).saturating_sub(1)
+                ),
                 style,
             )));
         }
         while lines.len() < visible {
             lines.push(Line::from(""));
         }
-        let block = Block::default().borders(Borders::RIGHT).title(" file browser ");
+        let block = Block::default()
+            .borders(Borders::RIGHT)
+            .title(" file browser ");
         let para = Paragraph::new(Text::from(lines)).block(block);
         frame.render_widget(para, area);
     }
 
     fn render_status(&self, frame: &mut Frame, area: Rect) {
         let fname = self.model.current_file().unwrap_or("[No Name]");
-        let dirty = if self.model.buffer_is_dirty() { " [+]" } else { " " };
-        let mode = if self.model.input_mode { " INPUT" } else { " NORMAL" };
+        let dirty = if self.model.buffer_is_dirty() {
+            " [+]"
+        } else {
+            " "
+        };
+        let mode = if self.model.input_mode {
+            " INPUT"
+        } else {
+            " NORMAL"
+        };
         let r = self.model.buffer.cursor_row + 1;
         let c = self.model.buffer.cursor_col + 1;
         let search_info = match &self.model.search {
@@ -434,15 +492,27 @@ impl Editor {
     }
 
     fn render_prompt(&self, frame: &mut Frame, area: Rect) {
-        let Some(prompt) = &self.model.prompt else { return };
+        let Some(prompt) = &self.model.prompt else {
+            return;
+        };
         let height = 3u16;
         let y = area.height.saturating_sub(height);
-        let rect = Rect { x: 0, y, width: area.width, height };
+        let rect = Rect {
+            x: 0,
+            y,
+            width: area.width,
+            height,
+        };
         frame.render_widget(
-            Block::default().borders(Borders::ALL).title(Line::from(prompt.hint.as_str())),
+            Block::default()
+                .borders(Borders::ALL)
+                .title(Line::from(prompt.hint.as_str())),
             rect,
         );
-        let inner = Block::default().borders(Borders::ALL).title(Line::from(prompt.hint.as_str())).inner(rect);
+        let inner = Block::default()
+            .borders(Borders::ALL)
+            .title(Line::from(prompt.hint.as_str()))
+            .inner(rect);
         let text = format!("> {}", prompt.input);
         let para = Paragraph::new(text);
         frame.render_widget(para, inner);
@@ -560,7 +630,10 @@ impl Component for Editor {
                 }
                 let code = key.code.clone();
                 let modifiers = key.modifiers.clone();
-                let action_name = self.keymap.resolve(code.clone(), modifiers.clone()).map(|s| s.to_string());
+                let action_name = self
+                    .keymap
+                    .resolve(code.clone(), modifiers.clone())
+                    .map(|s| s.to_string());
                 let result = match action_name.as_ref() {
                     Some(name) => self.actions.dispatch(&mut self.model, name, None),
                     None => {

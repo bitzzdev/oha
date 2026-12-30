@@ -125,8 +125,17 @@ impl EditorModel {
         self.buffer
             .filename
             .as_deref()
-            .and_then(|p| std::path::Path::new(p).parent().map(|p| p.to_string_lossy().to_string()))
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default().to_string_lossy().to_string())
+            .and_then(|p| {
+                std::path::Path::new(p)
+                    .parent()
+                    .map(|p| p.to_string_lossy().to_string())
+            })
+            .unwrap_or_else(|| {
+                std::env::current_dir()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .to_string()
+            })
     }
 
     /// Save to the current filename, prompting save_as if none is set.
@@ -186,7 +195,9 @@ impl EditorModel {
 
     pub fn go_to_match(&mut self, idx: usize) -> bool {
         let (row, col) = {
-            let Some(s) = self.search.as_mut() else { return false };
+            let Some(s) = self.search.as_mut() else {
+                return false;
+            };
             if s.matches.is_empty() {
                 return false;
             }

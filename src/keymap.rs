@@ -46,17 +46,27 @@ impl Keymap {
     /// Build the canonical string for a key (e.g. "ctrl-s").
     fn serialize_key(code: KeyEventCode, modifiers: KeyModifiers) -> String {
         let mut parts: Vec<String> = Vec::new();
-        if modifiers.ctrl { parts.push("ctrl".to_string()); }
-        if modifiers.alt { parts.push("alt".to_string()); }
-        if modifiers.shift { parts.push("shift".to_string()); }
-        if modifiers.super_key { parts.push("super".to_string()); }
+        if modifiers.ctrl {
+            parts.push("ctrl".to_string());
+        }
+        if modifiers.alt {
+            parts.push("alt".to_string());
+        }
+        if modifiers.shift {
+            parts.push("shift".to_string());
+        }
+        if modifiers.super_key {
+            parts.push("super".to_string());
+        }
         parts.push(code_to_string(code));
         parts.join("-")
     }
 
     /// Resolve a key to its bound action name, if any.
     pub fn resolve(&self, code: KeyEventCode, modifiers: KeyModifiers) -> Option<&str> {
-        self.binds.get(&Self::serialize_key(code, modifiers)).map(|s| s.as_str())
+        self.binds
+            .get(&Self::serialize_key(code, modifiers))
+            .map(|s| s.as_str())
     }
 
     fn defaults() -> Self {
@@ -68,32 +78,32 @@ impl Keymap {
             }
         };
         // File / editor control.
-        add( "ctrl-s", "save");
-        add( "ctrl-q", "quit");
-        add( "ctrl-o", "open");
-        add( "ctrl-e", "toggle_browser");
-        add( "ctrl-i", "toggle_input_mode");
-        add( "ctrl-f", "find");
-        add( "ctrl-g", "goto_line");
-        add( "ctrl-w", "save_as");
-        add( "ctrl-n", "new_file");
+        add("ctrl-s", "save");
+        add("ctrl-q", "quit");
+        add("ctrl-o", "open");
+        add("ctrl-e", "toggle_browser");
+        add("ctrl-i", "toggle_input_mode");
+        add("ctrl-f", "find");
+        add("ctrl-g", "goto_line");
+        add("ctrl-w", "save_as");
+        add("ctrl-n", "new_file");
         // Navigation.
-        add( "left", "move_left");
-        add( "right", "move_right");
-        add( "up", "move_up");
-        add( "down", "move_down");
-        add( "home", "move_home");
-        add( "end", "move_end");
-        add( "pageup", "scroll_up");
-        add( "pagedown", "scroll_down");
-        add( "ctrl-left", "move_word_left");
-        add( "ctrl-right", "move_word_right");
+        add("left", "move_left");
+        add("right", "move_right");
+        add("up", "move_up");
+        add("down", "move_down");
+        add("home", "move_home");
+        add("end", "move_end");
+        add("pageup", "scroll_up");
+        add("pagedown", "scroll_down");
+        add("ctrl-left", "move_word_left");
+        add("ctrl-right", "move_word_right");
         // Editing.
-        add( "backspace", "delete_backward");
-        add( "delete", "delete_forward");
-        add( "enter", "insert_newline");
-        add( "tab", "insert_tab");
-        add( "ctrl-h", "delete_backward");
+        add("backspace", "delete_backward");
+        add("delete", "delete_forward");
+        add("enter", "insert_newline");
+        add("tab", "insert_tab");
+        add("ctrl-h", "delete_backward");
         Keymap { binds }
     }
 }
@@ -204,11 +214,23 @@ mod tests {
     fn defaults_bind_save() {
         let km = Keymap::defaults();
         assert_eq!(
-            km.resolve(KeyEventCode::Char('s'), KeyModifiers { ctrl: true, ..KeyModifiers::none() }),
+            km.resolve(
+                KeyEventCode::Char('s'),
+                KeyModifiers {
+                    ctrl: true,
+                    ..KeyModifiers::none()
+                }
+            ),
             Some("save")
         );
         assert_eq!(
-            km.resolve(KeyEventCode::Char('q'), KeyModifiers { ctrl: true, ..KeyModifiers::none() }),
+            km.resolve(
+                KeyEventCode::Char('q'),
+                KeyModifiers {
+                    ctrl: true,
+                    ..KeyModifiers::none()
+                }
+            ),
             Some("quit")
         );
     }
